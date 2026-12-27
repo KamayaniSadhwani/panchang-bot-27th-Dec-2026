@@ -1,15 +1,11 @@
 """
-app.py — the always-on "brain", now speaking WhatsApp Cloud API (Meta) instead
-of Twilio.
+app.py — the always-on "brain", now speaking Telegram instead of WhatsApp.
 
-Receives WhatsApp messages via Meta's webhook, computes the live Delhi panchang,
-and replies by calling Meta's Graph API.
+Receives Telegram messages via a webhook, computes the live Delhi panchang,
+and replies by calling Telegram's Bot API.
 
-Two secrets come from environment variables (set in Render, never in this file):
-  WHATSAPP_TOKEN       — the access token from Meta (permanent or temporary)
-  WHATSAPP_PHONE_ID    — the Phone Number ID from Meta's WhatsApp dashboard
-  VERIFY_TOKEN         — any phrase you invent; must match what you type in Meta
-                         when registering the webhook
+One secret comes from an environment variable (set in Render, never in this file):
+  TELEGRAM_TOKEN — the bot token from BotFather
 
 The panchang engine (panchang.py, formatter.py, parse_when.py, yoga_lookup.py)
 is unchanged.
@@ -29,14 +25,23 @@ from yoga_lookup import detect_yoga_query, build_yoga_list_message
 app = Flask(__name__)
 IST = ZoneInfo("Asia/Kolkata")
 
-GRAPH_URL = "https://graph.facebook.com/v21.0"
-WHATSAPP_TOKEN = os.environ.get("WHATSAPP_TOKEN", "")
-WHATSAPP_PHONE_ID = os.environ.get("WHATSAPP_PHONE_ID", "")
-VERIFY_TOKEN = os.environ.get("VERIFY_TOKEN", "panchang-verify")
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
+API_URL = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}"
 
 
 def _build_reply(body_text):
-    """Shared logic: turn an incoming text into the panchang reply string."""
+    """Turn an incoming text into the panchang reply string."""
+    # /start or /help -> a short welcome
+    t = (body_text or "").strip().lower()
+    if t in ("/start", "/help"):
+        return (
+            "🕉️ *Panchang Bot — Delhi*\n\n"
+            "Send me:\n"
+            "• *hi* — today's panchang, live for now\n"
+            "• *June 17 7am* — any date/time\n"
+            "• *Amrit Siddhi Yoga* or *Sarvartha Siddhi Yoga* — next 30 days\n"
+        )
+
     # Yoga-name lookup: list all occurrences over the next 30 days
     yoga_key = detect_yoga_query(body_text)
     if yoga_key:
@@ -53,71 +58,52 @@ def _build_reply(body_text):
     return build_message(snapshot)
 
 
-def _send_whatsapp(to_number, text):
-    """Send a text message back to the user via Meta's Graph API."""
-    url = f"{GRAPH_URL}/{WHATSAPP_PHONE_ID}/messages"
-    headers = {
-        "Authorization": f"Bearer {WHATSAPP_TOKEN}",
-        "Content-Type": "application/json",
-    }
+def _send_telegram(chat_id, text):
+    """Send a message back to the user via Telegram's Bot API."""
+    url = f"{API_URL}/sendMessage"
     payload = {
-        "messaging_product": "whatsapp",
-        "to": to_number,
-        "type": "text",
-        "text": {"body": text},
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "Markdown",
     }
-    r = requests.post(url, headers=headers, json=payload, timeout=20)
+    r = requests.post(url, json=payload, timeout=20)
     if r.status_code >= 300:
-        print("SEND ERROR", r.status_code, r.text)
+        # If Markdown parsing failed, retry as plain text so the user still gets it
+        payload.pop("parse_mode", None)
+        r = requests.post(url, json=payload, timeout=20)
+        if r.status_code >= 300:
+            print("SEND ERROR", r.status_code, r.text)
     return r
 
 
 @app.route("/", methods=["GET"])
 def health():
     """Health check so a browser (and the keep-alive pinger) can confirm it's up."""
-    return "Panchang bot is awake. Message it on WhatsApp."
+    return "Panchang bot is awake. Message it on Telegram."
 
 
-@app.route("/whatsapp", methods=["GET"])
-def verify():
-    """
-    Meta sends a GET here once, when you register the webhook, to verify you own
-    it. We echo back the challenge if the verify token matches.
-    """
-    mode = request.args.get("hub.mode")
-    token = request.args.get("hub.verify_token")
-    challenge = request.args.get("hub.challenge")
-    if mode == "subscribe" and token == VERIFY_TOKEN:
-        return Response(challenge or "", mimetype="text/plain")
-    return Response("verification failed", status=403)
-
-
-@app.route("/whatsapp", methods=["POST"])
+@app.route("/telegram", methods=["POST"])
 def incoming():
-    """Meta posts incoming WhatsApp messages here."""
+    """Telegram posts incoming messages here."""
     data = request.get_json(silent=True) or {}
     try:
-        entry = data["entry"][0]["changes"][0]["value"]
-        # Ignore delivery/read status callbacks — only act on actual messages
-        if "messages" not in entry:
+        msg = data.get("message") or data.get("edited_message")
+        if not msg:
             return Response("ok", status=200)
 
-        msg = entry["messages"][0]
-        from_number = msg["from"]
-        body_text = msg.get("text", {}).get("body", "") if msg.get("type") == "text" else ""
+        chat_id = msg["chat"]["id"]
+        body_text = msg.get("text", "")
 
         reply = _build_reply(body_text)
-        _send_whatsapp(from_number, reply)
+        _send_telegram(chat_id, reply)
     except Exception as e:
         print("ERROR:", e)
-        # Try to tell the user something went wrong, if we know who to reply to
         try:
-            _send_whatsapp(from_number,
+            _send_telegram(chat_id,
                            "Sorry — couldn't compute the panchang. "
                            "Try again, e.g. 'June 17 7am' or just 'hi'.")
         except Exception:
             pass
-    # Always 200 fast so Meta doesn't retry
     return Response("ok", status=200)
 
 

@@ -1,144 +1,112 @@
-# Panchang WhatsApp Bot — Setup Guide (WhatsApp Cloud API)
+# Panchang Bot — Telegram Setup (updating your existing deploy)
 
-**No coding. ~45–60 minutes, once.** This version uses Meta's own WhatsApp Cloud
-API — free for how this bot works (it only *replies*, and replies within 24 hours
-of your message are free). No Twilio, no trial credit to run out.
-
-The bot's brain is already built. Your job: create the accounts, copy a few
-values, and point Meta's webhook at your bot.
-
-> Keep a notes page open. You'll copy 4 values between sites. Labelled below.
+You already have the bot on **GitHub** and **Render**. You're only swapping the
+front door from WhatsApp to Telegram. Keep GitHub and Render — just do the steps
+below. ~15 minutes.
 
 ---
 
-## PART A — Put the bot online (Render) · ~10 min
+## STEP 1 — Update the files on GitHub (5 min)
 
-**A1.** Sign in to **github.com** (free account if you don't have one).
+Only ONE file changed: `app.py`. (requirements.txt is unchanged.)
 
-**A2.** Create a new repository: **+** (top right) → **New repository** → name it
-`panchang-bot` → **Public** → **Create**. Then **uploading an existing file** →
-drag in ALL the bot files from the zip → **Commit changes**.
+1. Go to your GitHub repo.
+2. Click on **app.py** → click the **pencil icon** (Edit) at the top right.
+3. Select all the text (Ctrl+A) and delete it.
+4. Open the new `app.py` I gave you, copy ALL of it, and paste it in.
+5. Scroll down → **Commit changes**.
 
-**A3.** Go to **render.com** → **Sign up** → **Sign in with GitHub**.
+*(Or simpler: delete the old app.py in GitHub and upload the new one — either way works.)*
 
-**A4.** **New +** → **Web Service** → pick **panchang-bot** → **Connect**.
-
-**A5.** Render auto-reads the config (Python, gunicorn, Free plan). Leave as-is.
-**Before clicking Create**, scroll to **Environment Variables** and add these
-three (we'll fill two of them after Part B — for now add VERIFY_TOKEN):
-- Key: `VERIFY_TOKEN`  →  Value: `panchang-verify` (or any phrase you like)
-- Key: `WHATSAPP_TOKEN`  →  Value: *(leave blank for now)*
-- Key: `WHATSAPP_PHONE_ID`  →  Value: *(leave blank for now)*
-
-Click **Create Web Service**. Wait for "Live."
-
-**👉 COPY the Render web address** (e.g. `https://panchang-bot-xxxx.onrender.com`).
-**This is VALUE #1.**
+Render will automatically start redeploying when you commit. Leave it for ~2 min.
 
 ---
 
-## PART B — Set up WhatsApp Cloud API (Meta) · ~25 min
+## STEP 2 — Create your Telegram bot (5 min)
 
-**B1.** Go to **developers.facebook.com** → log in with your Facebook account
-(create one if needed). Click **My Apps** → **Create App**.
+1. Install **Telegram** on your phone (free, from the app store) if you don't have it.
+2. In Telegram, search for **@BotFather** (it has a blue verified tick) and open it.
+3. Tap **Start**, then send: `/newbot`
+4. It asks for a **name** — type anything, e.g. `Delhi Panchang`.
+5. It asks for a **username** — must end in `bot`, e.g. `delhi_panchang_bot`
+   (if taken, try another).
+6. BotFather replies with a **token** that looks like
+   `1234567890:ABCdefGHIjklMNOpqrs...` → **copy it. This is your TELEGRAM_TOKEN.**
 
-**B2.** Use case: choose **Other** → type: **Business** → give it a name
-(e.g. "Panchang Bot") → create.
-
-**B3.** On the app dashboard, find **WhatsApp** → **Set up**. Meta creates a free
-**test phone number** for you and shows a dashboard.
-
-**B4.** On that WhatsApp → **API Setup** page, note two things:
-- **Phone number ID** (under the test number) → **this is VALUE #2**
-- **Temporary access token** (top of the page) → **this is VALUE #3**
-  (⚠️ this one expires in 24h — fine for testing; Part D makes it permanent)
-
-**B5.** On the same page, there's a box to **add a recipient number**. Add YOUR
-WhatsApp number and verify it with the code Meta sends. (The test number can only
-message numbers you've added here — that's fine for personal use.)
+⚠️ Keep this token private — don't paste it in any chat.
 
 ---
 
-## PART C — Wire Render ↔ Meta together · ~10 min
+## STEP 3 — Add the token to Render (3 min)
 
-**C1.** Back in **Render** → your service → **Environment** → fill in the blanks:
-- `WHATSAPP_TOKEN` = VALUE #3 (the access token)
-- `WHATSAPP_PHONE_ID` = VALUE #2 (the phone number ID)
+1. Go to your Render service → **Environment** (left menu).
+2. Click **Add Environment Variable**:
+   - Key: `TELEGRAM_TOKEN`
+   - Value: *(paste the BotFather token)*
+3. Save. Render redeploys automatically (~2 min). Wait for "Live."
 
-Save. Render redeploys automatically (~2 min).
-
-**C2.** In **Meta's** app dashboard → **WhatsApp** → **Configuration** →
-**Webhook** → **Edit**:
-- **Callback URL**: VALUE #1 + `/whatsapp`
-  (e.g. `https://panchang-bot-xxxx.onrender.com/whatsapp`)
-- **Verify token**: the exact phrase you set as `VERIFY_TOKEN` (`panchang-verify`)
-- Click **Verify and save**. (Meta pings your bot; it should succeed. If it
-  fails, the bot may be asleep — open VALUE #1 in a browser first to wake it,
-  then retry.)
-
-**C3.** Still in **Configuration** → under **Webhook fields**, click **Manage** →
-subscribe to **messages**. (This tells Meta to forward incoming messages.)
+*(You can delete the old VERIFY_TOKEN / WHATSAPP_* variables if you like — they're
+harmless if left.)*
 
 ---
 
-## PART D — Make it permanent (so the token doesn't expire in 24h) · ~10 min
+## STEP 4 — Connect Telegram to your bot (2 min)
 
-The test token from B4 dies in a day. For a token that lasts:
+Telegram needs to know where to send messages. You do this ONCE by opening a
+special web link in your browser. Replace the two placeholders and visit it:
 
-**D1.** In Meta dashboard → **Business Settings** → **System Users** → create a
-system user (Admin role).
+```
+https://api.telegram.org/bot<YOUR_TOKEN>/setWebhook?url=https://panchang-bot-27th-dec-2026.onrender.com/telegram
+```
 
-**D2.** **Generate new token** → pick your app → permissions:
-`whatsapp_business_messaging` and `whatsapp_business_management` → set expiry to
-**Never** → generate.
+- Replace `<YOUR_TOKEN>` with your BotFather token.
+- The Render part is already your real address.
 
-**D3.** Copy that token → in **Render** → **Environment** → replace
-`WHATSAPP_TOKEN` with this permanent one → Save.
-
-> You can skip Part D for now to test quickly, but do it within 24h or the bot
-> goes quiet when the temporary token expires.
+Paste the finished link into your browser's address bar and press Enter.
+You should see: `{"ok":true,"result":true,"description":"Webhook was set"}`
 
 ---
 
-## PART E — Keep it awake (fixes the "first hi doesn't reply" issue) · ~5 min
+## STEP 5 — Test (1 min)
 
-Render's free tier sleeps after 15 min idle; the first message then waits ~1 min
-to wake it and Meta may not see a reply. A free pinger keeps it warm:
-
-**E1.** Go to **uptimerobot.com** → free account.
-**E2.** **Add New Monitor** → Type: **HTTP(s)** → URL: VALUE #1 (plain, no
-`/whatsapp`) → Interval: **5 minutes** → **Create Monitor**.
-
-Done — the bot stays awake and replies instantly.
+1. In Telegram, open your bot (search its username, or tap the `t.me/...` link
+   BotFather gave you).
+2. Tap **Start** (sends `/start`).
+3. Send **hi** → you get today's Delhi panchang. 🎉
+4. Try `June 17 7am` and `Amrit Siddhi Yoga`.
 
 ---
 
-## PART F — Test · 2 min
+## STEP 6 — Share with your 3 family members
 
-Message **hi** to your test WhatsApp number (the one Meta assigned). You should
-get the Delhi panchang back in seconds. Then try `June 17 7am` and
-`Amrit Siddhi Yoga`.
+1. Send them your bot's link: `t.me/your_bot_username` (BotFather gave you this).
+2. They tap it, press **Start**, and message it. No setup, no codes. Done.
+
+Unlimited users, free forever.
+
+---
+
+## STEP 7 — Keep it awake (5 min) — fixes "first message is slow"
+
+Render's free host sleeps after 15 min idle. A free pinger keeps it warm:
+
+1. Go to **uptimerobot.com** → free account.
+2. **Add New Monitor** → Type: **HTTP(s)** → URL: your Render address
+   (`https://panchang-bot-27th-dec-2026.onrender.com`, no `/telegram`) →
+   Interval: **5 minutes** → **Create Monitor**.
+
+Done. The bot stays awake and replies instantly.
 
 ---
 
 ## What you can send the bot
 
-- **hi** (or hello / anything) → today's panchang, live for right now
+- **hi** (or /start) → today's panchang, live for now
 - **June 17 7am** / **17/06 07:00** / **tomorrow 9am** → that date's panchang
-- **Amrit Siddhi Yoga** / **Sarvartha Siddhi Yoga** → every occurrence in the
-  next 30 days with dates and windows
+- **Amrit Siddhi Yoga** / **Sarvartha Siddhi Yoga** → every occurrence, next 30 days
 
----
-
-## Honest notes
-
-- **Free tier:** Meta gives free service-window replies (your bot only replies),
-  plus a monthly free conversation allowance. For personal use you stay free.
-- **Test number limit:** the free test number can only message numbers you add in
-  B5. To message anyone freely, you'd register your own number and do a one-time
-  business verification — not needed for just you.
-- **Cold start:** handled by Part E. Without the pinger, the first message after a
-  long idle gap can be missed.
-- **Safety:** the only secret is the access token — it lives ONLY in Render's
-  Environment settings, never in the code or anywhere public. Never paste it into
-  a chat or a file you share.
+## Notes
+- **Free forever** — Telegram bots have no per-message charges, ever.
+- **The token is the only secret** — it lives only in Render's Environment, never
+  in the code or a chat.
+- If you ever want to redo the webhook (Step 4), just visit that link again.
