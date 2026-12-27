@@ -304,44 +304,65 @@ AMRIT_SIDDHI = {
 
 # Sarvartha Siddhi Yoga — mainstream Drik-aligned set (multiple per weekday)
 SARVARTHA_SIDDHI = {
+    # Drik-aligned consensus (Sunday has NO Ashlesha; Thu/Fri include Punarvasu).
     6: ["Ashwini", "Pushya", "Hasta", "Mula", "Uttara Phalguni",
-        "Uttara Ashadha", "Uttara Bhadrapada", "Ashlesha"],          # Sunday
+        "Uttara Ashadha", "Uttara Bhadrapada"],                       # Sunday
     0: ["Rohini", "Mrigashira", "Pushya", "Anuradha", "Shravana"],    # Monday
     1: ["Ashwini", "Krittika", "Ashlesha", "Uttara Bhadrapada"],      # Tuesday
     2: ["Rohini", "Mrigashira", "Krittika", "Anuradha", "Hasta"],     # Wednesday
-    3: ["Pushya", "Anuradha", "Punarvasu", "Revati", "Ashwini"],      # Thursday
-    4: ["Revati", "Anuradha", "Punarvasu", "Uttara Phalguni",
-        "Uttara Ashadha", "Uttara Bhadrapada"],                       # Friday
+    3: ["Ashwini", "Punarvasu", "Pushya", "Anuradha", "Revati"],      # Thursday
+    4: ["Ashwini", "Punarvasu", "Anuradha", "Revati", "Shravana"],    # Friday
     5: ["Rohini", "Swati", "Shravana"],                               # Saturday
 }
 
 
 def _nak_window_containing(moment):
     """
-    Return (nak_name, start_dt, end_dt) for the nakshatra active at `moment`.
-    Searches backward for the start and forward for the end.
+    Return (nak_name, start_dt, end_dt) for the nakshatra active at `moment`,
+    guaranteeing start <= moment < end.
+
+    end: the first time after `moment` the nakshatra index changes.
+    start: the last time at or before `moment` the index became the current one
+           (i.e. the moment the previous nakshatra ended).
     """
     idx = _nak_idx(_jd_ut(moment))
     name = NAKS[idx]
-    # end = when it changes going forward
-    end = _find_end(moment, _nak_idx, idx)
-    # start = scan backward
-    t = moment
+
+    # end — walk forward until the index differs, then bisect that interval.
+    end = None
     step = timedelta(minutes=10)
+    t = moment
+    for _ in range(int(48 * 6)):          # up to 48h ahead
+        nxt = t + step
+        if _nak_idx(_jd_ut(nxt)) != idx:
+            a, b = t, nxt
+            for _ in range(40):
+                m = a + (b - a) / 2
+                if _nak_idx(_jd_ut(m)) == idx:
+                    a = m
+                else:
+                    b = m
+            end = b                        # first instant of the next nakshatra
+            break
+        t = nxt
+
+    # start — walk backward until the index differs, then bisect that interval.
     start = None
-    for _ in range(int(48 * 6)):
+    t = moment
+    for _ in range(int(48 * 6)):          # up to 48h back
         prev = t - step
         if _nak_idx(_jd_ut(prev)) != idx:
             a, b = prev, t
             for _ in range(40):
                 m = a + (b - a) / 2
                 if _nak_idx(_jd_ut(m)) == idx:
-                    b = m
+                    b = m                  # still current -> move left bound up
                 else:
                     a = m
-            start = b
+            start = b                      # first instant of THIS nakshatra
             break
         t = prev
+
     return name, start, end
 
 
